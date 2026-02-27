@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>会議体カレンダー</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e2d45;
+    --accent: #3b82f6;
+    --accent2: #06b6d4;
+    --accent3: #8b5cf6;
+    --text: #e2e8f0;
+    --text-muted: #64748b;
+    --text-dim: #94a3b8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
+  #toast {
+    position: fixed;
+    bottom: 32px; right: 32px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 20px;
+    font-size: 13px;
+    z-index: 2000;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(.175,.885,.32,1.275);
+    pointer-events: none;
+  }
+  #toast.show  { transform: translateY(0); opacity: 1; }
+  #toast.success { border-color: #10b981; color: #6ee7b7; }
+  #toast.error   { border-color: #ef4444; color: #fca5a5; }
+
+  header {
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(10,14,26,0.95);
+    backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 100;
+  }
+
+  .logo { display: flex; align-items: center; gap: 12px; }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 14px; font-weight: 700; color: white;
+  }
+
+  .logo h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .logo span { color: var(--accent2); }
+
+  .header-actions { display: flex; gap: 10px; align-items: center; }
+
+  .add-btn {
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    border: none; color: white;
+    padding: 10px 20px; border-radius: 8px;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 14px; font-weight: 500;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: all 0.2s;
+  }
+  .add-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(59,130,246,0.35); }
+
+  .reset-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 10px 14px; border-radius: 8px;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 12px; cursor: pointer; transition: all 0.2s;
+  }
+  .reset-btn:hover { border-color: #ef4444; color: #ef4444; }
+
+  main { padding: 32px; max-width: 1400px; margin: 0 auto; }
+
+  .view-tabs { display: flex; gap: 8px; margin-bottom: 28px; }
+
+  .tab {
+    padding: 8px 20px; border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--text-muted);
+    font-family: 'Noto Sans JP', sans-serif; font-size: 13px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: white; }
+  .tab:hover:not(.active) { border-color: var(--accent); color: var(--text); }
+
+  .stats-bar { display: flex; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
+
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 18px;
+    display: flex; align-items: center; gap: 10px;
+    animation: fadeUp 0.4s ease both;
+  }
+  .stat-dot { width: 10px; height: 10px; border-radius: 3px; }
+  .stat-info .count { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; line-height: 1; }
+  .stat-info .label { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+  .timeline-view { display: flex; flex-direction: column; gap: 20px; }
+
+  .day-section {
+    border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; background: var(--surface);
+    animation: fadeUp 0.35s ease both;
+  }
+
+  .day-header {
+    padding: 13px 20px;
+    display: flex; align-items: center; gap: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .day-badge { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  .day-title {
+    font-size: 13px; font-weight: 700;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .day-count {
+    margin-left: auto; font-size: 11px;
+    color: var(--text-muted); background: var(--surface2);
+    padding: 2px 8px; border-radius: 10px;
+  }
+
+  .meetings-list { padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+
+  .meeting-card {
+    display: flex; align-items: center;
+    padding: 11px 14px; border-radius: 8px; gap: 14px;
+    transition: all 0.15s; border: 1px solid transparent;
+  }
+  .meeting-card:hover { background: var(--surface2); border-color: var(--border); }
+  .meeting-card:hover .card-actions { opacity: 1; }
+
+  .meeting-time {
+    font-family: 'Space Mono', monospace; font-size: 11px;
+    color: var(--text-muted); min-width: 110px; line-height: 1.5;
+  }
+  .meeting-time .sub { color: var(--text-dim); font-size: 10px; }
+
+  .meeting-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .meeting-name { font-size: 14px; font-weight: 500; flex: 1; }
+
+  .card-actions { display: flex; gap: 5px; opacity: 0; transition: opacity 0.15s; }
+
+  .card-btn {
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text-muted); width: 26px; height: 26px;
+    border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; transition: all 0.15s;
+  }
+  .card-btn:hover { color: var(--text); border-color: var(--accent); }
+  .card-btn.delete:hover { color: #ef4444; border-color: #ef4444; }
+
+  .grid-view { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+
+  .grid-col-header {
+    text-align: center; padding: 10px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    background: var(--surface); border-radius: 4px;
+  }
+
+  .grid-col {
+    background: var(--surface); border-radius: 4px;
+    padding: 6px; min-height: 380px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+
+  .grid-meeting {
+    padding: 6px 8px; border-radius: 5px;
+    font-size: 11px; font-weight: 500; line-height: 1.3;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .grid-meeting:hover { filter: brightness(1.25); transform: scale(1.02); }
+  .grid-meeting .gm-time { font-family: 'Space Mono', monospace; font-size: 10px; opacity: 0.65; margin-bottom: 2px; }
+
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(6px);
+    z-index: 1000; display: flex; align-items: center; justify-content: center;
+    padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .modal-overlay.active { opacity: 1; pointer-events: all; }
+
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 32px;
+    width: 100%; max-width: 480px;
+    transform: translateY(20px) scale(0.98);
+    transition: transform 0.25s cubic-bezier(.175,.885,.32,1.1);
+  }
+  .modal-overlay.active .modal { transform: translateY(0) scale(1); }
+  .modal h2 { font-size: 18px; font-weight: 700; margin-bottom: 24px; }
+
+  .form-group { margin-bottom: 15px; }
+
+  .form-label {
+    font-size: 11px; font-weight: 600; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 0.08em;
+    margin-bottom: 7px; display: block;
+  }
+
+  .form-input, .form-select {
+    width: 100%; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 13px; color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif; font-size: 14px;
+    outline: none; transition: border-color 0.2s;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); }
+  .form-select option { background: var(--surface); }
+
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .modal-actions { display: flex; gap: 10px; margin-top: 24px; }
+
+  .btn-primary {
+    flex: 1; background: linear-gradient(135deg, var(--accent), var(--accent3));
+    border: none; color: white; padding: 12px; border-radius: 8px;
+    font-family: 'Noto Sans JP', sans-serif; font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--text-muted); padding: 12px 20px; border-radius: 8px;
+    font-family: 'Noto Sans JP', sans-serif; font-size: 14px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-secondary:hover { border-color: var(--text-muted); color: var(--text); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">会</div>
+    <h1>会議体 <span>カレンダー</span></h1>
+  </div>
+  <div class="header-actions">
+    <button class="reset-btn" onclick="resetData()">↺ リセット</button>
+    <button class="add-btn" onclick="openModal()">＋ 会議体を追加</button>
+  </div>
+</header>
+
+<main>
+  <div class="stats-bar" id="statsBar"></div>
+  <div class="view-tabs">
+    <button class="tab active" onclick="switchView('timeline', this)">タイムライン</button>
+    <button class="tab" onclick="switchView('grid', this)">週間グリッド</button>
+  </div>
+  <div id="timelineView" class="timeline-view"></div>
+  <div id="gridView" class="grid-view hidden"></div>
+</main>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h2 id="modalTitle">📅 会議体を追加</h2>
+    <input type="hidden" id="editId">
+    <div class="form-group">
+      <label class="form-label">会議体名</label>
+      <input type="text" class="form-input" id="meetingName" placeholder="例：週次定例MTG">
+    </div>
+    <div class="form-group">
+      <label class="form-label">開催曜日</label>
+      <select class="form-select" id="meetingDay">
+        <option value="毎日">毎日</option>
+        <option value="月曜日">毎週月曜日</option>
+        <option value="火曜日">毎週火曜日</option>
+        <option value="水曜日">毎週水曜日</option>
+        <option value="木曜日">毎週木曜日</option>
+        <option value="金曜日">毎週金曜日</option>
+        <option value="土曜日">毎週土曜日</option>
+        <option value="日曜日">毎週日曜日</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">開始時間</label>
+        <input type="time" class="form-input" id="meetingStart">
+      </div>
+      <div class="form-group">
+        <label class="form-label">終了時間</label>
+        <input type="time" class="form-input" id="meetingEnd">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">備考</label>
+      <input type="text" class="form-input" id="meetingNote" placeholder="場所・担当者など（任意）">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal()">キャンセル</button>
+      <button class="btn-primary" onclick="saveMeeting()">保存する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'kaigitai_v1';
+
+const DAY_COLORS = {
+  '毎日':  '#06b6d4', '月曜日': '#f59e0b', '火曜日': '#ef4444',
+  '水曜日': '#10b981', '木曜日': '#3b82f6', '金曜日': '#8b5cf6',
+  '土曜日': '#f97316', '日曜日': '#ec4899'
+};
+
+const DAY_ORDER = ['毎日','月曜日','火曜日','水曜日','木曜日','金曜日','土曜日','日曜日'];
+
+const DEFAULT_MEETINGS = [
+  {id:1,  day:'毎日',   name:'CU全体勉強会',                        start:'19:00', end:'19:30', note:''},
+  {id:2,  day:'毎日',   name:'有効提案取得ナレッジ共有',              start:'19:30', end:'20:00', note:''},
+  {id:3,  day:'毎日',   name:'奥澤さん勉強会（CO2部責任者候補向け）',  start:'20:00', end:'21:00', note:''},
+  {id:4,  day:'月曜日', name:'CU事業部朝会',                         start:'09:00', end:'11:00', note:''},
+  {id:5,  day:'月曜日', name:'三浦社長',                             start:'11:50', end:'12:30', note:''},
+  {id:6,  day:'月曜日', name:'未収チームMTG',                        start:'13:00', end:'14:00', note:''},
+  {id:7,  day:'月曜日', name:'エストリレータ様定例MTG',               start:'14:00', end:'15:00', note:''},
+  {id:8,  day:'月曜日', name:'データマネジメント室MTG',               start:'15:00', end:'16:00', note:''},
+  {id:9,  day:'月曜日', name:'CO2部 責任者MTG｜リスク対策MTG',       start:'16:00', end:'18:00', note:''},
+  {id:10, day:'月曜日', name:'CU×CP連携定例',                       start:'18:00', end:'18:30', note:''},
+  {id:11, day:'火曜日', name:'アラートエスカレーションMTG',           start:'09:00', end:'10:00', note:''},
+  {id:12, day:'火曜日', name:'田代週次戦略',                         start:'15:00', end:'16:00', note:''},
+  {id:13, day:'水曜日', name:'秘書課定例MTG',                        start:'11:00', end:'12:00', note:''},
+  {id:14, day:'水曜日', name:'CU×経営推進室',                       start:'13:00', end:'14:00', note:'10階＠F会議室'},
+  {id:15, day:'金曜日', name:'DM乖離要因分析MTG',                    start:'09:00', end:'10:00', note:''},
+  {id:16, day:'金曜日', name:'CO2部課長週次戦略',                    start:'',      end:'',      note:'時間不定 3.5時間'},
+];
+
+let meetings = [];
+let nextId = 17;
+let currentView = 'timeline';
+
+// --- Storage ---
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      meetings = p.meetings || JSON.parse(JSON.stringify(DEFAULT_MEETINGS));
+      nextId   = p.nextId   || (Math.max(...meetings.map(m => m.id)) + 1);
+    } else {
+      meetings = JSON.parse(JSON.stringify(DEFAULT_MEETINGS));
+      nextId = 17;
+      saveToStorage();
+    }
+  } catch(e) {
+    meetings = JSON.parse(JSON.stringify(DEFAULT_MEETINGS));
+    nextId = 17;
+  }
+}
+
+function saveToStorage() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ meetings, nextId }));
+}
+
+function resetData() {
+  if (!confirm('会議体データを初期状態に戻しますか？\n追加・編集した内容はすべて失われます。')) return;
+  meetings = JSON.parse(JSON.stringify(DEFAULT_MEETINGS));
+  nextId = 17;
+  saveToStorage();
+  renderAll();
+  showToast('↺ 初期データに戻しました');
+}
+
+// --- Utils ---
+function showToast(msg, type = 'success') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = ''; }, 2800);
+}
+
+function formatTime(t) {
+  if (!t) return '--:--';
+  const [h, m] = t.split(':');
+  const hour = parseInt(h);
+  const period = hour < 12 ? '午前' : '午後';
+  const h12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
+  return `${period}${h12}:${m}`;
+}
+
+function getDuration(s, e) {
+  if (!s || !e) return '';
+  const [sh, sm] = s.split(':').map(Number);
+  const [eh, em] = e.split(':').map(Number);
+  const mins = (eh*60+em) - (sh*60+sm);
+  if (mins <= 0) return '';
+  const h = Math.floor(mins/60), m = mins%60;
+  return h > 0 ? (m > 0 ? `${h}時間${m}分` : `${h}時間`) : `${m}分`;
+}
+
+function sortedByTime(arr) {
+  return [...arr].sort((a,b) => (a.start||'99:99').localeCompare(b.start||'99:99'));
+}
+
+// --- Render ---
+function renderStats() {
+  const counts = {};
+  meetings.forEach(m => { counts[m.day] = (counts[m.day]||0) + 1; });
+  document.getElementById('statsBar').innerHTML =
+    `<div class="stat-card"><div class="stat-dot" style="background:var(--accent)"></div><div class="stat-info"><div class="count">${meetings.length}</div><div class="label">総会議数</div></div></div>` +
+    DAY_ORDER.filter(d => counts[d]).map((d, i) =>
+      `<div class="stat-card" style="animation-delay:${(i+1)*0.05}s">
+        <div class="stat-dot" style="background:${DAY_COLORS[d]}"></div>
+        <div class="stat-info"><div class="count">${counts[d]}</div><div class="label">${d}</div></div>
+      </div>`
+    ).join('');
+}
+
+function renderTimeline() {
+  const grouped = {};
+  DAY_ORDER.forEach(d => grouped[d] = []);
+  meetings.forEach(m => { if (grouped[m.day]) grouped[m.day].push(m); });
+
+  document.getElementById('timelineView').innerHTML =
+    DAY_ORDER.filter(d => grouped[d].length > 0).map((day, si) => {
+      const color = DAY_COLORS[day];
+      return `
+        <div class="day-section" style="animation-delay:${si*0.06}s">
+          <div class="day-header">
+            <div class="day-badge" style="background:${color}"></div>
+            <div class="day-title" style="color:${color}">${day==='毎日'?'毎日':'毎週'+day}</div>
+            <div class="day-count">${grouped[day].length}件</div>
+          </div>
+          <div class="meetings-list">
+            ${sortedByTime(grouped[day]).map(m => `
+              <div class="meeting-card">
+                <div class="meeting-time">
+                  ${m.start ? `${formatTime(m.start)} 〜 ${formatTime(m.end)}` : '時間不定'}
+                  ${m.start ? `<div class="sub">${getDuration(m.start,m.end)}</div>` : ''}
+                  ${m.note  ? `<div class="sub" style="color:${color}">${m.note}</div>` : ''}
+                </div>
+                <div class="meeting-dot" style="background:${color}"></div>
+                <div class="meeting-name">${m.name}</div>
+                <div class="card-actions">
+                  <button class="card-btn" onclick="editMeeting(${m.id})" title="編集">✏️</button>
+                  <button class="card-btn delete" onclick="deleteMeeting(${m.id})" title="削除">🗑</button>
+                </div>
+              </div>`).join('')}
+          </div>
+        </div>`;
+    }).join('');
+}
+
+function renderGrid() {
+  const days = ['月曜日','火曜日','水曜日','木曜日','金曜日','土曜日','日曜日'];
+  document.getElementById('gridView').innerHTML =
+    days.map(d => `<div class="grid-col-header" style="color:${DAY_COLORS[d]}">${d}</div>`).join('') +
+    days.map(day =>
+      `<div class="grid-col">
+        ${sortedByTime(meetings.filter(m => m.day===day || m.day==='毎日')).map(m =>
+          `<div class="grid-meeting"
+            style="background:${DAY_COLORS[m.day]}1a;border-left:3px solid ${DAY_COLORS[m.day]};color:${DAY_COLORS[m.day]}"
+            onclick="editMeeting(${m.id})">
+            <div class="gm-time">${m.start ? formatTime(m.start) : '時間不定'}</div>
+            ${m.name}
+          </div>`).join('')}
+      </div>`
+    ).join('');
+}
+
+function renderAll() {
+  renderStats();
+  renderTimeline();
+  if (currentView === 'grid') renderGrid();
+}
+
+function switchView(view, btn) {
+  currentView = view;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('timelineView').classList.toggle('hidden', view !== 'timeline');
+  document.getElementById('gridView').classList.toggle('hidden', view !== 'grid');
+  if (view === 'grid') renderGrid();
+}
+
+// --- Modal ---
+function openModal(data = null) {
+  document.getElementById('editId').value        = data ? data.id    : '';
+  document.getElementById('modalTitle').textContent = data ? '✏️ 会議体を編集' : '📅 会議体を追加';
+  document.getElementById('meetingName').value   = data ? data.name  : '';
+  document.getElementById('meetingDay').value    = data ? data.day   : '毎日';
+  document.getElementById('meetingStart').value  = data ? (data.start||'') : '';
+  document.getElementById('meetingEnd').value    = data ? (data.end||'')   : '';
+  document.getElementById('meetingNote').value   = data ? (data.note||'')  : '';
+  document.getElementById('modalOverlay').classList.add('active');
+  setTimeout(() => document.getElementById('meetingName').focus(), 100);
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('active');
+}
+
+function editMeeting(id) {
+  const m = meetings.find(x => x.id === id);
+  if (m) openModal(m);
+}
+
+function deleteMeeting(id) {
+  if (!confirm('この会議体を削除しますか？')) return;
+  meetings = meetings.filter(m => m.id !== id);
+  saveToStorage();
+  renderAll();
+  showToast('🗑 削除しました');
+}
+
+function saveMeeting() {
+  const id = document.getElementById('editId').value;
+  const data = {
+    name:  document.getElementById('meetingName').value.trim(),
+    day:   document.getElementById('meetingDay').value,
+    start: document.getElementById('meetingStart').value,
+    end:   document.getElementById('meetingEnd').value,
+    note:  document.getElementById('meetingNote').value.trim(),
+  };
+  if (!data.name) { showToast('⚠️ 会議体名を入力してください', 'error'); return; }
+
+  if (id) {
+    const idx = meetings.findIndex(m => m.id === parseInt(id));
+    if (idx >= 0) meetings[idx] = { ...meetings[idx], ...data };
+    showToast('✅ 更新しました');
+  } else {
+    meetings.push({ id: nextId++, ...data });
+    showToast('✅ 追加しました');
+  }
+  saveToStorage();
+  closeModal();
+  renderAll();
+}
+
+document.getElementById('modalOverlay').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+document.getElementById('meetingName').addEventListener('keypress', e => {
+  if (e.key === 'Enter') saveMeeting();
+});
+
+loadFromStorage();
+renderAll();
+</script>
+</body>
+</html>
